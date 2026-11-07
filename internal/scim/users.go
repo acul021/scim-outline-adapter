@@ -92,9 +92,11 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	status := http.StatusCreated
 	if created == nil {
-		// Duplicate email: adopt the existing account for idempotency.
+		// Duplicate email: adopt the existing account for idempotency. The
+		// answer stays 201: from the client's side the resource now exists
+		// under this id, and strict clients (SCIM-SDK in Keycloak's SCIM
+		// plugin) treat any other status on POST as a failure.
 		created, err = s.client.FindUserByEmail(ctx, email)
 		if err != nil {
 			s.fail(w, err)
@@ -104,7 +106,6 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "uniqueness", "user exists but could not be resolved")
 			return
 		}
-		status = http.StatusOK
 		if name != "" && name != created.Name {
 			if updated, uerr := s.client.UpdateUserName(ctx, created.ID, name); uerr == nil {
 				created = updated
@@ -125,7 +126,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	if !s.storeExternalID(w, created.ID, in.ExternalID) {
 		return
 	}
-	writeJSON(w, status, s.toSCIMUser(r, created))
+	writeJSON(w, http.StatusCreated, s.toSCIMUser(r, created))
 }
 
 func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {

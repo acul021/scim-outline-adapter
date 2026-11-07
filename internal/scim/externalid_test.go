@@ -80,8 +80,8 @@ func TestExternalIDAdoptsPreexistingUser(t *testing.T) {
 
 	rec := do(t, h, "POST", "/scim/v2/Users",
 		`{"userName":"old","externalId":"pid-old","emails":[{"value":"old@example.com","primary":true}]}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("adopt: want 200, got %d", rec.Code)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("adopt: want 201, got %d", rec.Code)
 	}
 	decode(t, rec, &u)
 	if u.ID != "old" || u.ExternalID != "pid-old" {

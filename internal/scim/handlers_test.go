@@ -91,11 +91,11 @@ func TestUserCreateGetAndAdopt(t *testing.T) {
 		t.Fatalf("get: want 200, got %d", rec.Code)
 	}
 
-	// Re-create with the same email -> adoption returns 200, same id.
+	// Re-create with the same email -> adoption returns 201, same id.
 	rec = do(t, h, "POST", "/scim/v2/Users",
 		`{"userName":"scim-test-1","emails":[{"value":"scim-test-1@example.com","primary":true}],"name":{"givenName":"Scim","familyName":"Test"}}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("adopt: want 200, got %d", rec.Code)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("adopt: want 201, got %d", rec.Code)
 	}
 	var u2 User
 	decode(t, rec, &u2)

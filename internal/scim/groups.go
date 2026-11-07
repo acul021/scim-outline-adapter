@@ -58,10 +58,9 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := existing
-	status := http.StatusCreated
 	if existing != nil {
-		status = http.StatusOK
-		// Adopt: keep the externalId in sync if the client supplied one.
+		// Adopt, answered with 201 like a new group (see createUser). Keep the
+		// externalId in sync if the client supplied one.
 		if in.ExternalID != "" && in.ExternalID != existing.ExternalID {
 			if g, err = s.client.UpdateGroup(ctx, existing.ID, "", in.ExternalID); err != nil {
 				s.fail(w, err)
@@ -97,7 +96,7 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, status, toSCIMGroup(r, g, ids))
+	writeJSON(w, http.StatusCreated, toSCIMGroup(r, g, ids))
 }
 
 func (s *Server) getGroup(w http.ResponseWriter, r *http.Request) {

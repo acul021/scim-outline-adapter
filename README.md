@@ -108,13 +108,15 @@ requests are accepted with either `application/scim+json` or `application/json`.
   `bulk`, `sort`, `etag`, `changePassword` as not supported.
 - `Users`
   - `POST /Users` — create (idempotent: adopts an existing Outline account with
-    the same email and returns it with `200`).
+    the same email and returns it with `201`, like a new one; strict clients
+    such as Keycloak's SCIM plugin reject any other status on create).
   - `GET /Users` — list; supports `filter` for `userName eq`, `emails.value eq`,
     and `externalId eq` (equality only), plus `startIndex`/`count` pagination.
   - `GET /Users/{id}`, `PUT /Users/{id}`, `PATCH /Users/{id}` (at least `active`
     and simple attribute replaces), `DELETE /Users/{id}`.
 - `Groups`
-  - `POST /Groups` — create (idempotent: adopts an existing group by displayName).
+  - `POST /Groups` — create (idempotent: adopts an existing group by displayName,
+    also with `201`).
   - `GET /Groups` — list; supports `filter` for `displayName eq` / `externalId eq`.
   - `GET /Groups/{id}`, `PUT /Groups/{id}` (rename + full member reconcile),
     `PATCH /Groups/{id}` (`add`/`remove`/`replace` on `members`), `DELETE /Groups/{id}`.
