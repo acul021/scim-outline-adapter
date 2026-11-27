@@ -1,12 +1,14 @@
 package scim
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/acul021/scim-outline-adapter/internal/outline"
 )
@@ -213,6 +215,12 @@ func (s *Server) putUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if email := in.primaryEmail(); email != "" && !strings.EqualFold(email, cur.Email) {
+		if !s.changeEmail(w, r, cur, &in, email) {
+			return
+		}
+	}
+
 	if name := joinName(in.Name); name != "" && name != cur.Name {
 		if cur, err = s.client.UpdateUserName(ctx, id, name); err != nil {
 			s.fail(w, err)
@@ -300,6 +308,93 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// changeEmail handles a PUT whose email differs from the Outline account. It
+// returns true when the PUT goes on with the other attributes; otherwise it has
+// written the response.
+//
+// Outline has no API that changes the address of an account. A signed-in user
+// is left alone: Outline finds them by the OIDC sub at the next login and takes
+// the new address from the IdP. An invite nobody has claimed is found at login
+// only by its address, so the person would get a second account. Without
+// RECREATE_ON_EMAIL_CHANGE the PUT fails with 409. With it, the invite is
+// replaced by one for the new address, and the answer is 404: the old id is
+// gone, and a SCIM client that keeps the id of its PUT target (Keycloak's
+// plugin) looks the user up again and creates it, which adopts the new invite
+// by email.
+func (s *Server) changeEmail(w http.ResponseWriter, r *http.Request, cur *outline.User, in *User, email string) bool {
+	if !cur.IsInvited() {
+		slog.Info("email changed for a signed-in user, Outline takes it at the next login",
+			"user", cur.ID, "outline", cur.Email, "scim", email)
+		return true
+	}
+	if !s.recreateOnEmailChange {
+		writeError(w, http.StatusConflict, "mutability",
+			"the email of an unclaimed Outline invite cannot change; set RECREATE_ON_EMAIL_CHANGE=true to recreate it")
+		return false
+	}
+	name := joinName(in.Name)
+	if name == "" {
+		name = cur.Name
+	}
+	newID, err := s.recreateInvite(r.Context(), cur, email, name)
+	if errors.Is(err, errEmailTaken) {
+		writeError(w, http.StatusConflict, "uniqueness", "another Outline account has the address "+email)
+		return false
+	}
+	if err != nil {
+		s.fail(w, err)
+		return false
+	}
+	slog.Info("recreated invite for new email", "from", cur.ID, "to", newID, "old_email", cur.Email, "email", email)
+	writeError(w, http.StatusNotFound, "", "user recreated under a new id for the new email address")
+	return false
+}
+
+var errEmailTaken = errors.New("email address taken")
+
+// recreateInvite invites email with the role, groups, suspension and
+// externalId of cur, then deletes cur. It returns the new id.
+func (s *Server) recreateInvite(ctx context.Context, cur *outline.User, email, name string) (string, error) {
+	if other, err := s.client.FindUserByEmail(ctx, email); err != nil {
+		return "", err
+	} else if other != nil {
+		return "", errEmailTaken
+	}
+	groups, err := s.client.UserGroups(ctx, cur.ID)
+	if err != nil {
+		return "", err
+	}
+	created, err := s.client.InviteUser(ctx, email, name, cur.Role)
+	if err != nil {
+		return "", err
+	}
+	if created == nil {
+		return "", errEmailTaken
+	}
+	for _, g := range groups {
+		if err := s.client.AddUserToGroup(ctx, g.ID, created.ID); err != nil {
+			return "", err
+		}
+	}
+	if cur.IsSuspended {
+		if _, err := s.client.SuspendUser(ctx, created.ID); err != nil {
+			return "", err
+		}
+	}
+	if ext := s.extIDs.Get(cur.ID); ext != "" {
+		if err := s.extIDs.Set(created.ID, ext); err != nil {
+			return "", err
+		}
+	}
+	if err := s.client.DeleteUser(ctx, cur.ID); err != nil {
+		return "", err
+	}
+	if err := s.extIDs.Delete(cur.ID); err != nil {
+		slog.Error("external id store delete failed", "user", cur.ID, "err", err)
+	}
+	return created.ID, nil
 }
 
 // storeExternalID records externalID for an Outline user. An empty externalID

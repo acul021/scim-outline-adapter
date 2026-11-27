@@ -35,7 +35,7 @@ func main() {
 		Admin:  cfg.RoleMapAdmin,
 		Member: cfg.RoleMapMember,
 		Viewer: cfg.RoleMapViewer,
-	}, cfg.SCIMToken, cfg.HardDeleteUsers)
+	}, cfg.SCIMToken, cfg.HardDeleteUsers).WithRecreateOnEmailChange(cfg.RecreateOnEmailChange)
 	if cfg.UserExternalIDFile != "" {
 		store, err := extid.Open(cfg.UserExternalIDFile)
 		if err != nil {

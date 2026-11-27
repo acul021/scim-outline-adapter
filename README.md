@@ -37,6 +37,7 @@ Pocket ID need.
 | `HARD_DELETE_USERS` | no | `false` | If `false`, `DELETE /Users/{id}` and `active=false` suspend the user. If `true`, `DELETE` permanently deletes. |
 | `USER_EXTERNAL_ID_FILE` | no | — | Path to a JSON file for the user `externalId` mapping. Unset disables the mapping. Required for Pocket ID, see below. |
 | `SUPPRESS_INVITE_EMAILS` | no | `true` | Ask Outline not to send invite mails for SCIM-provisioned users (accounts are claimed via SSO email match anyway). Set to `false` to restore Outline's default invite mail. |
+| `RECREATE_ON_EMAIL_CHANGE` | no | `false` | If `true`, a `PUT` with a new email address replaces an invite nobody has claimed yet. If `false`, such a `PUT` fails with `409`. See [Email changes](#email-changes). |
 
 ### Role mapping
 
@@ -97,6 +98,34 @@ Things to know about Pocket ID:
   created by hand.
 - On the first sync Pocket ID lists existing users before adopting them, so
   those users are suspended once and reactivated on the next sync.
+
+### Email changes
+
+Outline's API cannot change the email address of an account. How the adapter
+handles a `PUT /Users/{id}` with a new address depends on the account:
+
+- **Signed in at least once.** The adapter leaves the address alone and answers
+  as usual. At the next SSO login Outline finds the account by the OIDC `sub`
+  and takes the new address from the IdP.
+- **Invite nobody has claimed yet.** Outline finds an invite at SSO login only
+  by its address, so with the old address the person would get a second
+  account.
+  - `RECREATE_ON_EMAIL_CHANGE=false` (default): the `PUT` fails with `409`
+    (`scimType: mutability`), and nothing changes. Keycloak's SCIM plugin does
+    not retry it and counts the user as failed in each full sync; the other
+    users sync normally.
+  - `RECREATE_ON_EMAIL_CHANGE=true`: the adapter invites the new address with
+    the role, groups, suspension and `externalId` of the old invite, then
+    deletes the old invite. The new invite has a new id. The `PUT` is answered
+    with `404`, because the resource under the old id is gone. Keycloak's
+    plugin keeps the id of a `PUT` target even if the answer names another
+    one, but after a `404` it looks the user up and sends `POST /Users`, which
+    adopts the new invite by email under its new id.
+
+  If another Outline account already has the new address, the `PUT` fails with
+  `409` (`scimType: uniqueness`) in both modes.
+
+`PATCH /Users/{id}` ignores a new address in `userName` or `emails`.
 
 ## SCIM endpoints
 

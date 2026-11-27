@@ -58,6 +58,8 @@ type Server struct {
 	token      string
 	hardDelete bool
 	extIDs     ExternalIDStore
+
+	recreateOnEmailChange bool
 }
 
 // NewServer builds a SCIM server. User externalIds are not stored unless
@@ -69,6 +71,13 @@ func NewServer(client OutlineClient, roles RoleMap, token string, hardDelete boo
 // WithExternalIDStore enables the user externalId mapping.
 func (s *Server) WithExternalIDStore(st ExternalIDStore) *Server {
 	s.extIDs = st
+	return s
+}
+
+// WithRecreateOnEmailChange lets a PUT with a new email address replace an
+// unclaimed invite, see putUser.
+func (s *Server) WithRecreateOnEmailChange(on bool) *Server {
+	s.recreateOnEmailChange = on
 	return s
 }
 

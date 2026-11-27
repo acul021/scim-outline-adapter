@@ -39,22 +39,29 @@ type Config struct {
 	// the JSON file it lives in. Outline cannot store user externalIds, and
 	// clients like Pocket ID match users only by externalId.
 	UserExternalIDFile string
+
+	// RecreateOnEmailChange lets a PUT with a new email address replace an
+	// invite nobody has claimed yet: Outline cannot change the address of an
+	// account, and at SSO login it finds an invite only by its address. When
+	// false, such a PUT is answered with 409.
+	RecreateOnEmailChange bool
 }
 
 // FromEnv builds a Config from environment variables and returns an error if
 // required values are missing.
 func FromEnv() (*Config, error) {
 	c := &Config{
-		ListenAddr:           os.Getenv("LISTEN_ADDR"),
-		SCIMToken:            os.Getenv("SCIM_TOKEN"),
-		OutlineURL:           strings.TrimRight(os.Getenv("OUTLINE_URL"), "/"),
-		OutlineToken:         os.Getenv("OUTLINE_TOKEN"),
-		RoleMapAdmin:         splitCSV(os.Getenv("ROLE_MAP_ADMIN")),
-		RoleMapMember:        splitCSV(os.Getenv("ROLE_MAP_MEMBER")),
-		RoleMapViewer:        splitCSV(os.Getenv("ROLE_MAP_VIEWER")),
-		HardDeleteUsers:      os.Getenv("HARD_DELETE_USERS") == "true",
-		SuppressInviteEmails: os.Getenv("SUPPRESS_INVITE_EMAILS") != "false",
-		UserExternalIDFile:   os.Getenv("USER_EXTERNAL_ID_FILE"),
+		ListenAddr:            os.Getenv("LISTEN_ADDR"),
+		SCIMToken:             os.Getenv("SCIM_TOKEN"),
+		OutlineURL:            strings.TrimRight(os.Getenv("OUTLINE_URL"), "/"),
+		OutlineToken:          os.Getenv("OUTLINE_TOKEN"),
+		RoleMapAdmin:          splitCSV(os.Getenv("ROLE_MAP_ADMIN")),
+		RoleMapMember:         splitCSV(os.Getenv("ROLE_MAP_MEMBER")),
+		RoleMapViewer:         splitCSV(os.Getenv("ROLE_MAP_VIEWER")),
+		HardDeleteUsers:       os.Getenv("HARD_DELETE_USERS") == "true",
+		SuppressInviteEmails:  os.Getenv("SUPPRESS_INVITE_EMAILS") != "false",
+		UserExternalIDFile:    os.Getenv("USER_EXTERNAL_ID_FILE"),
+		RecreateOnEmailChange: os.Getenv("RECREATE_ON_EMAIL_CHANGE") == "true",
 	}
 
 	if c.SCIMToken == "" {
