@@ -26,6 +26,10 @@ const maxRetries = 2
 // translate it into a SCIM 404 rather than a 500.
 var ErrNotFound = errors.New("outline: resource not found")
 
+// errForbidden marks a 403 from Outline. Outline answers 403, not 404, for an
+// id that does not exist or was deleted, so lookups by id map it to ErrNotFound.
+var errForbidden = errors.New("forbidden")
+
 // User is the subset of Outline's user object the adapter needs. Outline has no
 // structured given/family name, only a single display name.
 type User struct {
@@ -34,6 +38,13 @@ type User struct {
 	Email       string `json:"email"`
 	Role        string `json:"role"`
 	IsSuspended bool   `json:"isSuspended"`
+	// LastActiveAt is null until the person signs in for the first time.
+	LastActiveAt *string `json:"lastActiveAt"`
+}
+
+// IsInvited reports whether nobody has signed in to this account yet.
+func (u *User) IsInvited() bool {
+	return u.LastActiveAt == nil
 }
 
 // Group mirrors Outline's group object. Outline stores externalId on groups
@@ -119,6 +130,9 @@ func (c *Client) post(ctx context.Context, method string, body any, out any) err
 			if msg == "" {
 				msg = strings.TrimSpace(string(data))
 			}
+			if resp.StatusCode == http.StatusForbidden {
+				return fmt.Errorf("outline %s: %d %s: %w", method, resp.StatusCode, msg, errForbidden)
+			}
 			return fmt.Errorf("outline %s: %d %s", method, resp.StatusCode, msg)
 		}
 
@@ -164,12 +178,17 @@ func (c *Client) InviteUser(ctx context.Context, email, name, role string) (*Use
 	return &resp.Data.Users[0], nil
 }
 
-// GetUser fetches one user by Outline UUID.
+// GetUser fetches one user by Outline UUID. A deleted or unknown id is
+// ErrNotFound: Outline answers 403 for it, and the admin token may read every
+// user of the team.
 func (c *Client) GetUser(ctx context.Context, id string) (*User, error) {
 	var resp struct {
 		Data User `json:"data"`
 	}
 	if err := c.post(ctx, "users.info", map[string]string{"id": id}, &resp); err != nil {
+		if errors.Is(err, errForbidden) {
+			return nil, ErrNotFound
+		}
 		return nil, err
 	}
 	return &resp.Data, nil
